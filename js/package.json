@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Read shadowzarr reference files with zarrita.js",
+  "license": "BSD-3-Clause",
   "type": "module",
   "exports": {
     ".": {
