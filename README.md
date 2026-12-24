@@ -690,3 +690,7 @@ This is v0.1 — the following are not yet implemented:
 - Nested compound dtypes (structs within structs)
 - Cross-file object references (same-file references are supported)
 - External array links (`_EXTERNAL_ARRAY_LINK`)
+
+## License
+
+shadowzarr is available under the [BSD 3-Clause License](LICENSE). Parts of it are adapted from lindi and kerchunk, whose licenses are in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
