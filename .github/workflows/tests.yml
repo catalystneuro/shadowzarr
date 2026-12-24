@@ -32,6 +32,35 @@ jobs:
       - name: Read HDF5 files with VirtualiZarr's parser
         run: pytest -v --hdf5-parser virtualizarr
 
+  package:
+    name: Built package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install build twine
+      - run: python -m build
+      - run: twine check --strict dist/*
+      - name: Install the wheel with no extras and use it
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install dist/*.whl
+          cd /tmp  # away from the source, so that the installed package is imported
+          /tmp/clean/bin/python - <<'EOF'
+          import h5py
+          import shadowzarr
+          from zarr.registry import get_codec_class
+
+          for name in shadowzarr.__all__:
+              getattr(shadowzarr, name)
+          get_codec_class("shadowzarr.keep_bytes")
+          with h5py.File("a.h5", "w") as f:
+              f["x"] = range(5)
+          assert shadowzarr.open_rfs(shadowzarr.generate_rfs("a.h5"))["x"][:].tolist() == [0, 1, 2, 3, 4]
+          EOF
+
   # GIN refuses about half of GitHub's runners (HTTP 403), for as long as the
   # runner lives. So the data is downloaded ahead of the tests, on several
   # runners at once, and whichever of them GIN answers saves it to the cache.

@@ -37,8 +37,20 @@ shadowzarr instead produces a proper Zarr v3 store, following the [unified conve
 ## Installation
 
 ```bash
-pip install -e .
+pip install shadowzarr
 ```
+
+shadowzarr needs Python 3.12 or newer. Extras install what each kind of source needs:
+
+| Extra | For |
+|---|---|
+| `shadowzarr[nwb]` | Writing virtual NWB files, and writing them as HDF5 |
+| `shadowzarr[neo]` | Electrophysiology formats that NEO reads |
+| `shadowzarr[tiff]` | TIFF files |
+| `shadowzarr[virtualizarr]` | Formats that VirtualiZarr parses |
+| `shadowzarr[icechunk]` | Icechunk repositories |
+
+To work on shadowzarr itself, clone the repository and run `pip install -e ".[dev]"`.
 
 ## Quick start
 
@@ -682,6 +694,23 @@ zarr.Group (read-only, chunks fetched on demand)
     ↓ (hdmf_zarr.NWBZarrIO)
 pynwb NWBFile
 ```
+
+## Public API
+
+These names are meant for other packages to use:
+
+- everything that `shadowzarr` itself exports, listed in `shadowzarr.__all__`;
+- `VirtualArray`: the constructors `contiguous`, `records`, `blocks`, `from_memmap`, `from_chunks`, and `from_rfs`; slicing; `transpose`, `add_to`, and `placeholder`; and the attributes `shape`, `dtype`, `ndim`, and `attributes`;
+- `shadowzarr.virtual.memmap_location`, which finds the file and offset behind a memory-mapped array;
+- `shadowzarr.nwb.write_virtual_nwb`;
+- `shadowzarr.neuroconv_bridge.virtualize` and `NotVirtualizable`, which are experimental and may move to NeuroConv.
+
+Anything else may change in any release. While the version is below 1.0, a change that breaks a public name comes with a new minor version (0.1 to 0.2), and the release notes describe the change.
+
+## Releasing
+
+1. Set `version` in `pyproject.toml` and merge the change.
+2. Publish a [GitHub release](https://github.com/catalystneuro/shadowzarr/releases/new) whose tag is `v` and that version, such as `v0.1.0`. The `publish.yml` workflow then builds the package and uploads it to PyPI.
 
 ## Current limitations
 
