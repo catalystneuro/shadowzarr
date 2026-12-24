@@ -1,6 +1,7 @@
 """Tests for the NEO raw reader generator."""
 
 import os
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -277,3 +278,44 @@ def test_own_path_of_a_linked_file(tmp_path):
     # A file that is not in the folder, or no folder to look in
     assert _own_path(str(store / "other"), str(recording)) == str(store / "other")
     assert _own_path(resolved, None) == resolved
+
+
+def _blackrock_reader(tmp_path, header):
+    """What the bridge reads from a Blackrock reader, for a segment described the way header does."""
+    return SimpleNamespace(
+        _filenames={"nsx": str(tmp_path / "rec")},
+        _nsx_data_header={2: [header]},
+        _nsx_basic_header={2: {"channel_count": 3}},
+    )
+
+
+@pytest.mark.parametrize("packet_size", [None, 14])
+@pytest.mark.parametrize("key", ["memmap_kwargs", "memmap_specs"])
+def test_blackrock_segment_locations(tmp_path, key, packet_size):
+    """NEO 0.14.6 says where a segment is with one dictionary, and later versions with a list of them."""
+    from shadowzarr import RfsBuilder
+    from shadowzarr.neo_rawio import _blackrock_stream
+
+    samples = np.arange(30, dtype="<i2").reshape(10, 3)
+    where = {"dtype": "int16", "offset": 9, "num_samples": 10, "num_channels": 3}
+    if packet_size is None:
+        body = samples.tobytes()
+    else:
+        where |= {"packet_size": packet_size, "item_offset": 8}
+        body = b"".join(b"\xff" * 8 + row.tobytes() for row in samples)
+    (tmp_path / "rec.ns2").write_bytes(b"\xff" * 9 + body)
+    reader = _blackrock_reader(tmp_path, {key: where if key == "memmap_kwargs" else [where]})
+    builder = RfsBuilder()
+    builder.add_group("")
+    _blackrock_stream(reader, 0, 0, "2", str, 2**20).add_to(builder, "a")
+    np.testing.assert_array_equal(open_rfs(builder.build())["a"][...], samples)
+
+
+def test_blackrock_merged_blocks_are_refused(tmp_path):
+    """A segment NEO merged from several data blocks is not one array in the file."""
+    from shadowzarr.neo_rawio import _blackrock_stream
+
+    (tmp_path / "rec.ns2").write_bytes(bytes(200))
+    blocks = [{"dtype": "int16", "offset": at, "num_samples": 10, "num_channels": 3} for at in (9, 78)]
+    with pytest.raises(NotImplementedError, match="2 data blocks that NEO merged"):
+        _blackrock_stream(_blackrock_reader(tmp_path, {"memmap_specs": blocks}), 0, 0, "2", str, 2**20)
