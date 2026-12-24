@@ -691,6 +691,13 @@ This is v0.1 — the following are not yet implemented:
 - Cross-file object references (same-file references are supported)
 - External array links (`_EXTERNAL_ARRAY_LINK`)
 
+## Acknowledgments
+
+shadowzarr builds on two earlier projects:
+
+- [lindi](https://github.com/NeurodataWithoutBorders/lindi), by Jeremy Magland, Ryan Ly, Oliver Ruebel, and contributors, showed how to read remote HDF5 files as Zarr through reference file systems. The reference store, the remote file reader, the URL resolver, and the conversion of HDF5 attributes, chunks, and filters started as ports of its code.
+- [kerchunk](https://github.com/fsspec/kerchunk), from the fsspec project, introduced the reference format that shadowzarr writes and extends. The conversion of HDF5 chunks and filters came to lindi from kerchunk.
+
 ## License
 
-shadowzarr is available under the [BSD 3-Clause License](LICENSE). Parts of it are adapted from lindi and kerchunk, whose licenses are in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
+shadowzarr is available under the [BSD 3-Clause License](LICENSE). The licenses of lindi and kerchunk are in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
