@@ -1,9 +1,7 @@
 """The NeuroConv bridge: the NWB files NeuroConv builds, with their signals as references.
 
-The comparisons with NeuroConv need NeuroConv, SpikeInterface, and Zarr v3 in
-one environment. As of October 2026 that takes an override of SpikeInterface's
-zarr<3 requirement, and NeuroConv 0.10 reads zarr.codec_registry at import,
-which Zarr v3 removed, so it is put back here before NeuroConv is imported.
+The comparisons with NeuroConv need NeuroConv 0.11 or newer, the first release
+that supports Zarr v3.
 """
 
 import os
@@ -21,15 +19,6 @@ from hdmf_zarr import NWBZarrIO  # noqa: E402
 from shadowzarr import RfsStore, open_rfs  # noqa: E402
 from shadowzarr.neuroconv_bridge import NotVirtualizable, virtualize  # noqa: E402
 from shadowzarr.nwb import write_virtual_nwb  # noqa: E402
-
-
-def _import_neuroconv():
-    import numcodecs.registry
-    import zarr
-
-    if not hasattr(zarr, "codec_registry"):
-        zarr.codec_registry = numcodecs.registry.codec_registry
-    return pytest.importorskip("neuroconv.datainterfaces")
 
 
 def test_iterator_that_reads_no_file():
@@ -205,6 +194,11 @@ def test_imaging_frames_from_several_extractors(tmp_path):
     array = _imaging_array(extractor, (5, 30, 20), "uint16")
     np.testing.assert_array_equal(_read(array), x.transpose(0, 2, 1))
 
+    # the parts of an extractor of volumes may be its planes, so they are not read as frames in time
+    extractor.is_volumetric = True
+    with pytest.raises(NotVirtualizable, match="assembles volumes from several extractors"):
+        _imaging_array(extractor, (5, 30, 20), "uint16")
+
 
 def test_imaging_frames_that_cannot_be_referenced(tmp_path):
     tifffile = pytest.importorskip("tifffile")
@@ -247,22 +241,25 @@ def test_imaging_frames_from_hdf5(tmp_path):
 
 EPHYS, OPHYS = "ephys", "ophys"
 
+# ScanImage files are grouped on GIN by the version of the file format
+SCANIMAGE = "imaging_datasets/ScanImage/tiff_format_version"
+
 # Each case: the testing dataset, the NeuroConv interface, its arguments (paths are relative to the dataset),
 # the dataset that virtualize replaces with its shape (or a list of them), and how many source files the
-# references point into.
+# references point into. A last, optional entry gives options for the conversion.
 CASES = {
     "SpikeGLX AP band": (
         EPHYS,
         "SpikeGLXRecordingInterface",
         {"folder_path": "spikeglx/Noise4Sam_g0", "stream_id": "imec0.ap"},
-        ("ElectricalSeriesAP/data", (1155, 384)),
+        ("ElectricalSeriesImec0AP/data", (1155, 384)),
         1,
     ),
     "SpikeGLX NIDQ": (
         EPHYS,
-        "SpikeGLXNIDQInterface",
+        "SpikeGLXNIDQAnalogInterface",
         {"folder_path": "spikeglx/Noise4Sam_g0"},
-        ("TimeSeriesNIDQ/data", (60864, 8)),
+        ("TimeSeriesNidqAnalog/data", (60864, 8)),
         1,
     ),
     "Open Ephys binary": (
@@ -310,7 +307,7 @@ CASES = {
         EPHYS,
         "BlackrockRecordingInterface",
         {"file_path": "blackrock/segment/PauseCorrect/pause_correct.ns2"},
-        [("ElectricalSeries0/data", (4000, 16)), ("ElectricalSeries1/data", (4000, 16))],
+        [("ElectricalSeriesSegment0/data", (4000, 16)), ("ElectricalSeriesSegment1/data", (4000, 16))],
         1,
     ),
     "Blackrock with a packet per sample": (
@@ -361,6 +358,7 @@ CASES = {
         {"file_path": "edf/edf+C.edf"},
         ("ElectricalSeries/data", (256, 5)),
         1,
+        {"data_representation": "digital_counts"},  # NeuroConv's default for EDF is to store scaled values
     ),
     "MEArec": (
         EPHYS,
@@ -397,45 +395,45 @@ CASES = {
     "TIFF stack": (
         OPHYS,
         "TiffImagingInterface",
-        {"file_path": "imaging_datasets/Tif/demoMovie.tif", "sampling_frequency": 30.0},
+        {"file_paths": ["imaging_datasets/Tif/demoMovie.tif"], "sampling_frequency": 30.0},
         ("MicroscopySeries/data", (2000, 80, 60)),
         1,
     ),
     "ScanImage": (
         OPHYS,
         "ScanImageImagingInterface",
-        {"file_path": "imaging_datasets/ScanImage/scanimage_20220801_single.tif"},
-        ("TwoPhotonSeries/data", (3, 1024, 1024)),
+        {"file_path": f"{SCANIMAGE}_4/acquisition_setup/planar_single_channel_resonant_version_2020_1/planar.tif"},
+        ("TwoPhotonSeries/data", (3, 64, 64)),
         1,
     ),
     "ScanImage, one of two channels": (
         OPHYS,
         "ScanImageImagingInterface",
         {
-            "file_path": "imaging_datasets/ScanImage/planar_two_channels_single_file/planar_two_ch_single_files_00001_00001.tif",
+            "file_path": f"{SCANIMAGE}_3/acquisition_setup/planar_two_channels_resonant_version_2016b/planar.tif",
             "channel_name": "Channel 2",
         },
-        ("TwoPhotonSeriesChannel2/data", (1000, 20, 20)),
+        ("TwoPhotonSeriesChannel2/data", (10, 64, 64)),
         1,
     ),
     "ScanImage volumes": (
         OPHYS,
         "ScanImageImagingInterface",
         {
-            "file_path": "imaging_datasets/ScanImage/volumetric_single_channel_single_file/vol_one_ch_single_files_00002_00001.tif"
+            "file_path": f"{SCANIMAGE}_4/time_structure/volumetric_flyback_frames_single_channel_version_2021_0/volume_00002_00001.tif"
         },
-        ("TwoPhotonSeries/data", (100, 20, 20, 9)),
+        ("TwoPhotonSeries/data", (3, 20, 20, 9)),
         1,
     ),
     "ScanImage volumes, one slice sample of one channel": (
         OPHYS,
         "ScanImageImagingInterface",
         {
-            "file_path": "imaging_datasets/ScanImage/scanimage_20220923_roi.tif",
-            "channel_name": "Channel 1",
+            "file_path": f"{SCANIMAGE}_4/time_structure/slow_stack_frames_saved_channels_one_and_four_version_2023_0/stack.tif",
+            "channel_name": "Channel 4",
             "slice_sample": 1,
         },
-        ("TwoPhotonSeriesChannel1/data", (3, 256, 528, 2)),
+        ("TwoPhotonSeriesChannel4/data", (3, 64, 64, 2)),
         1,
     ),
     "HDF5 movie": (
@@ -445,31 +443,43 @@ CASES = {
         ("MicroscopySeries/data", (2000, 80, 60)),
         1,
     ),
-    "Bruker, one file per frame": (
+    "Bruker volumes, one file per plane": (
         OPHYS,
-        "BrukerTiffSinglePlaneImagingInterface",
+        "BrukerTiffImagingInterface",
         {"folder_path": "imaging_datasets/BrukerTif/NCCR32_2022_11_03_IntoTheVoid_t_series-005"},
-        ("TwoPhotonSeriesCh2/data", (10, 64, 64)),
+        ("TwoPhotonSeries/data", (5, 64, 64, 2)),
         10,
+    ),
+    "Bruker, one plane of two": (
+        OPHYS,
+        "BrukerTiffImagingInterface",
+        {
+            "folder_path": "imaging_datasets/BrukerTif/NCCR32_2022_11_03_IntoTheVoid_t_series-005",
+            "plane_index": 1,
+        },
+        ("TwoPhotonSeriesPlane1/data", (5, 64, 64)),
+        5,
     ),
     "Thor, three files": (
         OPHYS,
         "ThorImagingInterface",
-        {"file_path": "imaging_datasets/ThorlabsTiff/single_channel_single_plane/20231018-002/ChanA_001_001_001_001.tif"},
+        {"file_path": "imaging_datasets/ThorlabsTiff/acquisition_setup/planar_single_channel/ChanA_001_001_001_001.tif"},
         ("TwoPhotonSeriesDefault/data", (3, 512, 512)),
         3,
     ),
-    "Micro-Manager, three files": (
+    "Micro-Manager, two files": (
         OPHYS,
         "MicroManagerTiffImagingInterface",
-        {"folder_path": "imaging_datasets/MicroManagerTif/TS12_20220407_20hz_noteasy_1"},
-        ("MicroscopySeries/data", (15, 1024, 1024)),
-        3,
+        {"folder_path": "imaging_datasets/MicroManagerTif/mmstack/micromanager_version_2_0_0/binary_data_layout/split_files"},
+        ("MicroscopySeries/data", (20, 64, 64)),
+        2,
     ),
 }
 
 # Interfaces whose data cannot be referenced: the dataset, the interface, its arguments, and what the error says
 REFUSED = {
+    # NeuroConv scales EDF samples unless it is asked not to, since each channel may have its own offset
+    "EDF, scaled": (EPHYS, "EDFRecordingInterface", {"file_path": "edf/edf+C.edf"}, "digital_counts"),
     # NEO gives this recording a negative gain, because its input was inverted, and SpikeInterface
     # then negates the samples it reads and keeps the gain positive.
     "Neuralynx, inverted input": (
@@ -482,16 +492,10 @@ REFUSED = {
         OPHYS,
         "ThorImagingInterface",
         {
-            "file_path": "imaging_datasets/ThorlabsTiff/multi_channel_multi_plane/lzw_compressed/ChanA_0001_0001_0001_0001.tif",
+            "file_path": "imaging_datasets/ThorlabsTiff/binary_data_layout/two_channels_three_planes_lzw_compressed/ChanA_0001_0001_0001_0001.tif",
             "channel_name": "ChanA",
         },
         "compressed or stored in several pieces",
-    ),
-    "Bruker volumes": (
-        OPHYS,
-        "BrukerTiffMultiPlaneImagingInterface",
-        {"folder_path": "imaging_datasets/BrukerTif/NCCR32_2022_11_03_IntoTheVoid_t_series-005"},
-        "assembles volumes from several extractors",
     ),
 }
 
@@ -506,12 +510,19 @@ def _local_source(dataset, source):
 
     local = {}
     for key, value in source.items():
-        if not key.endswith("_path"):
-            local[key] = value
-            continue
-        fetch(dataset, _to_download(dataset, key, value))
-        local[key] = os.path.join(folder(dataset), value)
+        paths = _paths(key, value)
+        for path in paths:
+            fetch(dataset, _to_download(dataset, key, path))
+        absolute = [os.path.join(folder(dataset), path) for path in paths]
+        local[key] = value if not paths else absolute if key.endswith("_paths") else absolute[0]
     return local
+
+
+def _paths(key, value):
+    """The paths in one argument of an interface: several for file_paths, and none if it is not a path."""
+    if key.endswith("_paths"):
+        return value
+    return [value] if key.endswith("_path") else []
 
 
 def _to_download(dataset, key, value):
@@ -524,11 +535,11 @@ def _to_download(dataset, key, value):
 # Everything these tests read from GIN, for gin_data.py to download ahead of them
 GIN_PATHS = sorted(
     {
-        (dataset, _to_download(dataset, key, value))
+        (dataset, _to_download(dataset, key, path))
         for dataset, source in [(case[0], case[2]) for case in CASES.values()]
         + [(case[0], case[2]) for case in REFUSED.values()]
         for key, value in source.items()
-        if key.endswith("_path")
+        for path in _paths(key, value)
     }
 )
 
@@ -539,15 +550,16 @@ def test_same_as_neuroconv(case, tmp_path):
     """Every dataset of the virtual file equals the file NeuroConv writes for the same recording."""
     import h5py
 
-    datainterfaces = _import_neuroconv()
-    dataset, interface_name, source, replaced, n_sources = CASES[case]
+    datainterfaces = pytest.importorskip("neuroconv.datainterfaces")
+    dataset, interface_name, source, replaced, n_sources, *options = CASES[case]
+    options = options[0] if options else {}
     interface = getattr(datainterfaces, interface_name)(**_local_source(dataset, source))
     metadata = interface.get_metadata()
     metadata["NWBFile"].setdefault("session_start_time", datetime(2026, 1, 1, tzinfo=timezone.utc))
 
-    interface.run_conversion(nwbfile_path=str(tmp_path / "copied.nwb"), metadata=metadata, overwrite=True)
+    interface.run_conversion(nwbfile_path=str(tmp_path / "copied.nwb"), metadata=metadata, overwrite=True, **options)
 
-    nwbfile = interface.create_nwbfile(metadata=metadata)
+    nwbfile = interface.create_nwbfile(metadata=metadata, **options)
     virtual_arrays = virtualize(nwbfile)
     expected = replaced if isinstance(replaced, list) else [replaced]
     assert sorted((name, array.shape) for name, array in virtual_arrays.items()) == expected
@@ -575,8 +587,14 @@ def test_same_as_neuroconv(case, tmp_path):
             different.append(name)
 
     with h5py.File(tmp_path / "copied.nwb", "r") as copied_file:
-        copied_file.visititems(compare)
-    assert different == ["file_create_date"] and compared > 10
+        # visit holds h5py's lock, and zarr reads in a thread of its own, which waits for that lock if it
+        # happens to free an h5py object. So the files are compared after the visit, not during it.
+        names = []
+        copied_file.visit(names.append)
+        for name in names:
+            compare(name, copied_file[name])
+    assert different == ["file_create_date"]
+    assert compared >= 8  # the fewest datasets of any case, which is the NIDQ recording with no electrodes
 
     with NWBZarrIO(RfsStore(rfs), mode="r") as io:
         io.read()
@@ -589,15 +607,16 @@ def test_wav_audio_same_as_neuroconv(tmp_path):
     import h5py
 
     wavfile = pytest.importorskip("scipy.io.wavfile")
-    datainterfaces = _import_neuroconv()
+    datainterfaces = pytest.importorskip("neuroconv.datainterfaces")
     samples = np.random.default_rng(15).integers(-3000, 3000, (22050, 2)).astype("<i2")
     wavfile.write(tmp_path / "sound.wav", 44100, samples)
-    interface = datainterfaces.AudioInterface(file_paths=[tmp_path / "sound.wav"])
+    interface = datainterfaces.AudioInterface(file_path=tmp_path / "sound.wav")
     metadata = interface.get_metadata()
     metadata["NWBFile"].setdefault("session_start_time", datetime(2026, 1, 1, tzinfo=timezone.utc))
-    interface.run_conversion(nwbfile_path=str(tmp_path / "copied.nwb"), metadata=metadata, overwrite=True)
+    options = {"parent_container": "stimulus"}
+    interface.run_conversion(nwbfile_path=str(tmp_path / "copied.nwb"), metadata=metadata, overwrite=True, **options)
 
-    nwbfile = interface.create_nwbfile(metadata=metadata)
+    nwbfile = interface.create_nwbfile(metadata=metadata, **options)
     virtual_arrays = virtualize(nwbfile)
     assert [(name, array.shape) for name, array in virtual_arrays.items()] == [("AcousticWaveformSeries/data", (22050, 2))]
     rfs = write_virtual_nwb(nwbfile)
@@ -618,7 +637,7 @@ def test_wav_audio_same_as_neuroconv(tmp_path):
 @pytest.mark.parametrize("case", REFUSED)
 def test_refused(case):
     """Data that cannot be referenced raises, and with strict off is left for NeuroConv to copy."""
-    datainterfaces = _import_neuroconv()
+    datainterfaces = pytest.importorskip("neuroconv.datainterfaces")
     dataset, interface_name, source, message = REFUSED[case]
     interface = getattr(datainterfaces, interface_name)(**_local_source(dataset, source))
     metadata = interface.get_metadata()

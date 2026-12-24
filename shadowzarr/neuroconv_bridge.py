@@ -15,10 +15,8 @@ Ephys binary, Neuroscope, Blackrock, SpikeGadgets, and others), recordings
 it reads as plain binary files (WhiteMatter, CellExplorer), and arrays that
 are memory maps of a file (WAV audio).
 
-Experimental. As of October 2026 SpikeInterface requires zarr<3 and NeuroConv
-0.10 reads an attribute at import that Zarr v3 removed, so NeuroConv and
-shadowzarr install together only with the zarr requirement overridden; see
-docs/virtual-nwb-plan.md.
+Experimental. It needs NeuroConv 0.11 or newer, the first release that
+supports Zarr v3.
 """
 
 from __future__ import annotations
@@ -97,7 +95,10 @@ def _array_for_iterator(
     if recording is None:
         return _array_for_memmap(iterator, url_for, chunk_bytes)
     if getattr(iterator, "return_in_uV", False) or getattr(iterator, "return_scaled", False):
-        raise NotVirtualizable("The series stores scaled values, which are not what the file holds")
+        raise NotVirtualizable(
+            "The series stores scaled values, which are not what the file holds. If the channels share one offset, "
+            "create the NWB file with data_representation='digital_counts'"
+        )
 
     # Walk through channel slices to the recording that reads the file
     channel_ids = getattr(iterator, "channel_ids", None)
