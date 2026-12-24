@@ -134,7 +134,8 @@ def test_hdf5_attributes(tmp_path):
         dataset.attrs["text"] = np.bytes_(b"plain ascii")  # valid UTF-8, so text as before
         f.create_dataset("plain", data=np.arange(4.0)).attrs["note"] = "base64:AP8="
 
-    rfs = generate_rfs(str(path))
+    # VirtualiZarr's parser fails on these: https://github.com/zarr-developers/VirtualiZarr/pull/1144
+    rfs = generate_rfs(str(path), parser="shadowzarr")
     stored = _strict(rfs["refs"]["data/zarr.json"])["attributes"]
     assert stored["operator"] == "base64:TfxsbGVy"
     assert stored["note"] == "_str_base64:AP8=" and stored["text"] == "plain ascii"

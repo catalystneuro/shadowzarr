@@ -37,7 +37,7 @@ nwb = [
     "hdmf-zarr>=0.14.0",
 ]
 virtualizarr = [
-    "virtualizarr>=2.7",
+    "virtualizarr[hdf]>=2.9",
 ]
 icechunk = [
     "icechunk>=2.1",
@@ -51,7 +51,7 @@ dev = [
     "hdmf-zarr>=0.14.0",
     "tifffile>=2026.4.11",
     "imagecodecs",
-    "virtualizarr[hdf]>=2.7.1",
+    "virtualizarr[hdf]>=2.9",
     "icechunk>=2.1",
 ]
 

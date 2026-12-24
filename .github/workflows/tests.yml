@@ -29,6 +29,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev]"
       - run: pytest -v
+      - name: Read HDF5 files with VirtualiZarr's parser
+        run: pytest -v --hdf5-parser virtualizarr
 
   # GIN refuses about half of GitHub's runners (HTTP 403), for as long as the
   # runner lives. So the data is downloaded ahead of the tests, on several

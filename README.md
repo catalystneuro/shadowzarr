@@ -378,7 +378,18 @@ write_rfs(manifest_store_to_rfs(store), "air.shadowzarr")
 
 `manifest_store_to_rfs` writes the whole store as a reference file system, with a chunk index for each array that has many chunks. `virtual_array` takes one `ManifestArray` as a `VirtualArray`, to stack, transpose, or put in an NWB file. An uncompressed array stored in one piece of one file becomes a contiguous `VirtualArray`, so it can also be sliced along any axis, which a `ManifestArray` cannot do by column.
 
-VirtualiZarr's HDF5 parser does not read NWB files, which hold variable-length strings and object references. Use `generate_rfs` for those.
+For HDF5 files, including NWB files, use `generate_rfs`. It translates links and object references to the attributes hdmf-zarr reads, stores small arrays inline, and splits large contiguous datasets into chunks, none of which `manifest_store_to_rfs` does. By default it reads the file with shadowzarr's own parser. To read it with VirtualiZarr's, pass `parser="virtualizarr"`:
+
+```python
+from shadowzarr import generate_rfs
+
+rfs = generate_rfs("session.nwb", parser="virtualizarr")
+```
+
+This requires VirtualiZarr 2.9 or later. The result has the same arrays, attributes, and links. There are two limitations:
+
+- A file with an attribute that holds bytes that are not text raises an error, until VirtualiZarr [can store such attributes](https://github.com/zarr-developers/VirtualiZarr/pull/1144).
+- A file that has both a userblock, as MATLAB v7.3 files do, and a contiguous dataset with no storage raises an error.
 
 ## Icechunk Repositories
 

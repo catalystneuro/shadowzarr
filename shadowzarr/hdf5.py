@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import json
+import posixpath
 from typing import Any, Callable
 
 import h5py
@@ -57,6 +58,10 @@ def _inline_chunk(codecs: list[dict], data: bytes) -> tuple[list[dict], bytes]:
     return [*codecs, ZSTD_CODEC], numcodecs.Zstd(level=_ZSTD_LEVEL).encode(data)
 
 
+# What reads the file when generate_rfs isn't told: "shadowzarr" or "virtualizarr"
+DEFAULT_PARSER = "shadowzarr"
+
+
 def generate_rfs(
     hdf5_url_or_path: str,
     *,
@@ -65,6 +70,7 @@ def generate_rfs(
     chunk_index_threshold: int | None = 1000,
     contiguous_chunk_bytes: int | None = 4 * 2**20,
     record_sources: bool = True,
+    parser: str | None = None,
 ) -> dict:
     """Generate a zarr v3 reference file system from an HDF5 file.
 
@@ -96,6 +102,12 @@ def generate_rfs(
         references point into, under "sources", so readers can detect a file
         that has changed since. For DANDI assets these come from the asset
         metadata. Default True.
+    parser : "shadowzarr", "virtualizarr", or None
+        What reads the structure of the file: shadowzarr's own code, which is
+        the default, or VirtualiZarr's HDFParser. The arrays, attributes, and
+        links are the same. "virtualizarr" needs VirtualiZarr 2.9 or later,
+        does not take h5f, and raises an error for a file with an attribute
+        that holds bytes that are not text.
 
     Returns
     -------
@@ -105,6 +117,22 @@ def generate_rfs(
         indexed, and "gen" when any contiguous dataset is split. Either makes
         "version" 2.
     """
+    parser = parser or DEFAULT_PARSER
+    if parser not in ("shadowzarr", "virtualizarr"):
+        raise ValueError(f"parser must be 'shadowzarr' or 'virtualizarr', not {parser!r}")
+    if parser == "virtualizarr":
+        if h5f is not None:
+            raise ValueError("parser='virtualizarr' opens the file itself, so it does not take h5f")
+        from .hdf5_virtualizarr import generate
+
+        return generate(
+            hdf5_url_or_path,
+            local_path=local_hdf5_path,
+            chunk_index_threshold=chunk_index_threshold,
+            contiguous_chunk_bytes=contiguous_chunk_bytes,
+            record_sources=record_sources,
+        )
+
     builder = RfsBuilder()
     opts: dict[str, Any] = {
         "chunk_index_threshold": chunk_index_threshold,
@@ -541,7 +569,8 @@ def _collect_child_links(item: h5py.Group, h5f: h5py.File) -> list[dict]:
             links.append({
                 "name": name,
                 "source": ".",
-                "path": child_link.path,
+                # a relative path starts at the group that holds the link
+                "path": posixpath.normpath(posixpath.join("/", item.name, child_link.path)),
             })
     return links
 
