@@ -159,7 +159,11 @@ def test_open_directory_over_http(rfs, h5_path, tmp_path):
         http.server.SimpleHTTPRequestHandler, directory=str(tmp_path / "served")
     )
     handler.log_message = lambda *args: None
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+
+    class Server(http.server.ThreadingHTTPServer):
+        request_queue_size = 128  # chunks are requested at once, and 5, the default, resets some connections
+
+    server = Server(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

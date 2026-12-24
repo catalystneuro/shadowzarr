@@ -74,7 +74,7 @@ def test_superblock_relative_offsets_are_shifted(mat_like, monkeypatch):
 
     with h5py.File(mat_like, "r") as f:
         assert gr._detect_offset_shift(f, gr._raw_reader(mat_like)) == USERBLOCK
-    rfs = generate_rfs(mat_like, **GENERATE)
+    rfs = generate_rfs(mat_like, parser="shadowzarr", **GENERATE)
     assert "indexed" in rfs["indexes"] and rfs["gen"]  # every kind of reference is covered
     for k, v in _read_all(rfs).items():
         np.testing.assert_array_equal(v, _values(mat_like)[k], err_msg=k)
@@ -83,4 +83,4 @@ def test_superblock_relative_offsets_are_shifted(mat_like, monkeypatch):
 def test_offsets_matching_neither_raise(mat_like, monkeypatch):
     monkeypatch.setattr(gr, "_first_stored_block", lambda h5f: (100, b"no such bytes here"))
     with pytest.raises(RuntimeError, match="do not match the file"):
-        generate_rfs(mat_like)
+        generate_rfs(mat_like, parser="shadowzarr")
