@@ -486,6 +486,18 @@ materialize("session.nwb.shadowzarr", "session.nwb.zarr", layout=layout)
 
 A virtual NWB file materializes into an NWB Zarr file that `NWBZarrIO` opens from its directory. The reading goes through `RfsStore`, so materializing needs none of the libraries that read the source formats, and it can run wherever the references and the source files can be reached. The returned report gives each rewritten array's size and stored size. Pass `verify=True` to read back what was written and compare.
 
+### To HDF5
+
+A virtual NWB file can also be written as an ordinary NWB file in HDF5. A path that ends in `.nwb`, `.h5`, or `.hdf5` chooses this, and `format="hdf5"` or `format="zarr"` overrides the choice:
+
+```python
+materialize("session.nwb.shadowzarr", "session.nwb")
+```
+
+PyNWB writes the file's structure, and the referenced arrays are then copied with a bounded amount of memory. By default they are cut into the same chunks as for Zarr and compressed with shuffle and gzip. A `layout` function returns arguments for PyNWB's `H5DataIO` (`chunks`, `compression`, `compression_opts`, `shuffle`), or `None` to store the array in one piece, uncompressed. This needs `pynwb` and `hdmf-zarr` (`pip install shadowzarr[nwb]`), and it does not write reference file systems that are not NWB files.
+
+An existing file is never replaced, because it could be one the references point at. If writing fails, the unfinished file is removed.
+
 ## Reading in JavaScript
 
 `js/` holds a [zarrita.js](https://github.com/manzt/zarrita.js) store that reads these reference files in a browser or in Node, including chunk indexes, `gen` entries, and the `keep_bytes` codec. Its tests read files that the Python package writes and compare every array with what Python reads. See [js/README.md](js/README.md). It is not on npm yet.
@@ -642,7 +654,7 @@ shadowzarr/
 ├── neuroconv_bridge.py      # NeuroConv's in-memory NWB files → virtual NWB files
 ├── virtualizarr.py          # VirtualiZarr manifests → reference file system and VirtualArray
 ├── icechunk.py              # Reference file system ↔ Icechunk repository
-├── materialize.py           # Reference file system → ordinary Zarr store
+├── materialize.py           # Reference file system → ordinary Zarr store or NWB HDF5 file
 ├── open_rfs.py              # Open RFS as zarr.Group
 ├── rfs_store.py             # Zarr v3 Store backed by reference file system
 ├── chunk_index.py           # Byte-range indexes for arrays with many chunks
